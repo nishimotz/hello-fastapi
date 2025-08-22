@@ -34,31 +34,96 @@ uvicorn main:app --reload
 - gcloud CLI のインストールと認証
 - Cloud Run API と Cloud Build API の有効化
 
-### デプロイ手順
+### 初回デプロイの詳細手順
 
-1. gcloud の設定:
+1. **Google Cloud SDK のインストール**:
 ```bash
-gcloud config set project YOUR_PROJECT_ID
+# macOS の場合
+brew install --cask google-cloud-sdk
 ```
 
-2. Cloud Build を使用したデプロイ:
+2. **Google Cloud へのログイン**:
 ```bash
-gcloud builds submit --config cloudbuild.yaml
+# ブラウザが開いてGoogleアカウントでログイン
+gcloud auth login
+
+# 設定の切り替え（複数の設定がある場合）
+gcloud config configurations list
+gcloud config configurations activate [CONFIG_NAME]
 ```
 
-または、直接 Cloud Run にデプロイ:
-
+3. **プロジェクトの作成と設定**:
 ```bash
-# Dockerイメージのビルドとプッシュ
-gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/hello-fastapi
+# プロジェクトの作成
+gcloud projects create PROJECT_NAME --name="Hello FastAPI Demo"
 
-# Cloud Run へのデプロイ
-gcloud run deploy hello-fastapi \
-  --image gcr.io/YOUR_PROJECT_ID/hello-fastapi \
+# プロジェクトの設定
+gcloud config set project PROJECT_NAME
+```
+
+4. **課金アカウントのリンク**:
+```bash
+# 課金アカウントの確認
+gcloud billing accounts list
+
+# 課金アカウントをプロジェクトにリンク
+gcloud billing projects link PROJECT_NAME --billing-account=BILLING_ACCOUNT
+```
+
+5. **必要なAPIの有効化**:
+```bash
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com containerregistry.googleapis.com
+```
+
+6. **IAM権限の設定**（Cloud Buildサービスアカウント用）:
+```bash
+# プロジェクト番号の取得
+PROJECT_NUMBER=$(gcloud projects describe PROJECT_NAME --format="value(projectNumber)")
+
+# 必要な権限の付与
+gcloud projects add-iam-policy-binding PROJECT_NAME \
+    --member="serviceAccount:$PROJECT_NUMBER@cloudbuild.gserviceaccount.com" \
+    --role="roles/artifactregistry.writer"
+
+gcloud projects add-iam-policy-binding PROJECT_NAME \
+    --member="serviceAccount:$PROJECT_NUMBER@cloudbuild.gserviceaccount.com" \
+    --role="roles/iam.serviceAccountUser"
+
+gcloud projects add-iam-policy-binding PROJECT_NAME \
+    --member="serviceAccount:$PROJECT_NUMBER@cloudbuild.gserviceaccount.com" \
+    --role="roles/run.admin"
+```
+
+7. **Cloud Runへのデプロイ**:
+```bash
+gcloud run deploy $SERVICE_NAME \
+  --source . \
   --platform managed \
-  --region asia-northeast1 \
+  --region $REGION \
   --allow-unauthenticated \
   --port 8000
+```
+
+### デプロイ手順（2回目以降）
+
+既にプロジェクトが設定済みの場合：
+
+```bash
+# プロジェクトの設定
+gcloud config set project PROJECT_NAME
+
+# Cloud Runへのデプロイ
+gcloud run deploy $SERVICE_NAME \
+  --source . \
+  --platform managed \
+  --region $REGION \
+  --allow-unauthenticated \
+  --port 8000
+```
+
+または、Cloud Build を使用したデプロイ:
+```bash
+gcloud builds submit --config cloudbuild.yaml
 ```
 
 ## API エンドポイント
@@ -68,20 +133,14 @@ gcloud run deploy hello-fastapi \
 - `GET /items/{item_id}` - アイテムの取得
 - `POST /items/` - アイテムの作成
 
-## 環境変数
-
-必要に応じて以下の環境変数を設定できます：
-
-- `PORT` - アプリケーションのポート（デフォルト: 8000）
-
 ## トラブルシューティング
 
 - Cloud Run のログを確認:
 ```bash
-gcloud run services logs read hello-fastapi --region asia-northeast1
+gcloud run services logs read $SERVICE_NAME --region $REGION
 ```
 
 - サービスの詳細を確認:
 ```bash
-gcloud run services describe hello-fastapi --region asia-northeast1
+gcloud run services describe $SERVICE_NAME --region $REGION
 ```
